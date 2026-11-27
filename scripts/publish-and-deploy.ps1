@@ -8,12 +8,20 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
+$gitProjectRoot = $projectRoot.Replace('\', '/')
 $deployBase = '/opt/rehearsal-room'
 
 function Invoke-Checked {
     param([string]$Program, [string[]]$Arguments)
     & $Program @Arguments
     if ($LASTEXITCODE -ne 0) { throw "$Program failed (exit $LASTEXITCODE). Deployment stopped." }
+}
+
+function Invoke-ProjectGit {
+    param([string[]]$Arguments)
+    # The sandbox and interactive Windows user have different file owners.
+    # Trust this exact project for this command; leave global Git settings intact.
+    Invoke-Checked 'git' (@('-c', "safe.directory=$gitProjectRoot") + $Arguments)
 }
 
 Push-Location $projectRoot
@@ -33,27 +41,25 @@ try {
         !(Test-Path -LiteralPath "seed/library/$($catalog.defaultId)/song.json")) {
         throw 'Private arrangement files are missing. Restore seed/library before deploying.'
     }
-    $changes = & git status --porcelain
-    if ($LASTEXITCODE -ne 0) { throw 'This folder must be a Git repository first.' }
+    $changes = Invoke-ProjectGit @('status', '--porcelain')
     if ($changes) { throw 'Commit application changes before deploying. Ignored music and .env stay private.' }
-    $origin = & git remote get-url origin
-    if ($LASTEXITCODE -ne 0 -or $origin -notmatch '^(https://github\.com/|git@github\.com:)glensouza/rehearsal-room(\.git)?$') {
+    $origin = Invoke-ProjectGit @('remote', 'get-url', 'origin')
+    if ($origin -notmatch '^(https://github\.com/|git@github\.com:)glensouza/rehearsal-room(\.git)?$') {
         throw 'Expected origin glensouza/rehearsal-room. Check git remote -v.'
     }
-    $branch = & git branch --show-current
+    $branch = Invoke-ProjectGit @('branch', '--show-current')
     if ($branch -ne 'main') { throw 'Switch to main before deploying.' }
     # Never force-push an existing remote history.
-    Invoke-Checked 'git' @('push', '-u', 'origin', 'main')
+    Invoke-ProjectGit @('push', '-u', 'origin', 'main')
     Invoke-Checked 'ssh' @($Server, 'command -v docker >/dev/null && docker compose version && command -v tar >/dev/null && command -v bash >/dev/null && command -v ss >/dev/null')
 
-    $commit = & git rev-parse --short HEAD
-    if ($LASTEXITCODE -ne 0) { throw 'Could not read the current commit.' }
+    $commit = Invoke-ProjectGit @('rev-parse', '--short', 'HEAD')
     $releaseId = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + $commit
     $release = "$deployBase/releases/$releaseId"
     $archive = Join-Path ([System.IO.Path]::GetTempPath()) ("rehearsal-room-" + [guid]::NewGuid().ToString('N') + '.tar')
     # Code comes from the committed tree; music is added only to the private transfer.
     # Neither passwords nor the Windows Docker volume are included in this archive.
-    Invoke-Checked 'git' @('archive', '--format=tar', "--output=$archive", 'HEAD')
+    Invoke-ProjectGit @('archive', '--format=tar', "--output=$archive", 'HEAD')
     Invoke-Checked 'tar' @('-rf', $archive, '-C', $projectRoot, 'seed/library')
     Invoke-Checked 'ssh' @($Server, "umask 077; mkdir -p '$deployBase/releases'; mkdir '$release'")
     Invoke-Checked 'scp' @($archive, "${Server}:$release/source.tar")

@@ -14,6 +14,8 @@ The repository includes source code, Docker configuration, tests and preparation
 
 ## Publish and deploy to the Linux server
 
+The helper passes an exact-path `safe.directory` setting to each Git command because the sandbox-created repository may be owned by a different Windows account. It does not modify global Git configuration or trust other directories. Git failures retain their original error output.
+
 The target is `root@10.10.10.177`, using `/opt/rehearsal-room`. The helper checks TCP listeners and Docker-published ports, reuses the existing rehearsal app port on updates, or selects a free port in 8200-8299 for a new installation. The Linux host needs Docker Engine with the Compose plugin, Bash, tar and `ss` (iproute2). Your Windows terminal needs Git, SSH, SCP and tar, GitHub push access, and SSH access to that host. The helper uses your normal GitHub/SSH authentication and may prompt for SSH credentials or host-key verification.
 
 From the existing project folder in a normal PowerShell terminal:
