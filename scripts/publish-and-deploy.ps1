@@ -2,7 +2,9 @@
 [CmdletBinding()]
 param(
     [ValidatePattern('^[a-zA-Z0-9_.-]+@[a-zA-Z0-9_.-]+$')]
-    [string]$Server = 'root@10.10.10.177'
+    [string]$Server = 'root@10.10.10.177',
+    [ValidateRange(1, 65535)]
+    [int]$Port = 8090
 )
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
@@ -56,10 +58,10 @@ try {
     Invoke-Checked 'ssh' @($Server, "umask 077; mkdir -p '$deployBase/releases'; mkdir '$release'")
     Invoke-Checked 'scp' @($archive, "${Server}:$release/source.tar")
     Invoke-Checked 'scp' @((Join-Path $projectRoot '.env'), "${Server}:$release/.env.upload")
-    Invoke-Checked 'ssh' @($Server, "tar -xf '$release/source.tar' -C '$release' && rm -f '$release/source.tar' && bash '$release/scripts/deploy-linux.sh' '$deployBase' '$release'")
+    Invoke-Checked 'ssh' @($Server, "tar -xf '$release/source.tar' -C '$release' && rm -f '$release/source.tar' && bash '$release/scripts/deploy-linux.sh' '$deployBase' '$release' '$Port'")
 
     $serverName = $Server.Split('@')[-1]
-    Write-Host "Deployment checks passed. Open http://${serverName}:8080 (unless PORT differs in the server .env)."
+    Write-Host "Deployment checks passed. Open http://${serverName}:${Port}"
     Write-Host 'Logs: ssh root@10.10.10.177 "cd /opt/rehearsal-room/current && docker compose --env-file /opt/rehearsal-room/.env logs --tail=100"'
     Write-Host 'Private music was transferred over SSH; .env and music were not pushed to GitHub.'
 } finally {

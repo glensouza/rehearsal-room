@@ -5,6 +5,11 @@ umask 077
 
 base=${1:?Deployment directory required}
 release=${2:?Release directory required}
+host_port=${3:-8090}
+if [[ ! "$host_port" =~ ^[0-9]{1,5}$ ]] || (( 10#$host_port < 1 || 10#$host_port > 65535 )); then
+  echo 'Port must be between 1 and 65535.' >&2
+  exit 1
+fi
 if [[ "$base" != /opt/rehearsal-room || "$release" != "$base"/releases/* ]]; then
   echo 'Unexpected deployment path.' >&2
   exit 1
@@ -20,6 +25,23 @@ if [[ ! -f "$base/.env" ]]; then
 fi
 rm -f -- "$release/.env.upload"
 chmod 600 "$base/.env"
+
+# Preserve credentials while persisting the requested host port across restarts.
+cp -p "$base/.env" "$release/.env.before-port-change"
+port_env=$(mktemp "$base/.env.port.XXXXXX")
+awk -v port="$host_port" '
+  BEGIN { seen = 0 }
+  /^[[:space:]]*(export[[:space:]]+)?PORT[[:space:]]*=/ {
+    if (!seen) print "PORT=" port
+    seen = 1
+    next
+  }
+  { print }
+  END { if (!seen) print "PORT=" port }
+' "$base/.env" > "$port_env"
+chmod 600 "$port_env"
+mv -f -- "$port_env" "$base/.env"
+export PORT="$host_port"
 
 compose=(docker compose --project-name rehearsal-room --env-file "$base/.env" -f "$release/compose.yaml")
 # A fixed project name preserves the same named data volume across releases.
