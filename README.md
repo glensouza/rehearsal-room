@@ -29,7 +29,14 @@ The helper pushes committed `main` to GitHub without force, transfers committed 
 
 Save and commit code changes before rerunning. The fixed Compose project name preserves the `rehearsal-room_rehearsal-data` volume between releases. This creates a server installation from the current seed; it does **not** migrate the existing Windows Docker volume or unsaved browser edits. Export saved timing maps and notes before migration, and keep the Windows volume as a backup. Server `.env` is at `/opt/rehearsal-room/.env`; existing credentials are preserved on updates. The helper backs up the server `.env` into the private release directory and sets PORT to the selected available port, so an old local 8080 or 8090 setting cannot collide with another server application. Omitting `-Port` (or setting it to 0) selects automatically.
 
-View logs:
+Startup uses ordinary `docker compose up -d --no-build` and polls Docker's health status for up to 180 seconds, so older Compose versions do not need `--wait` or `--wait-timeout`. Failures show container status and recent logs. A successful build is cached on the server. If startup failed after the image built, upload the updated deployment helpers and resume the latest uploaded release without rebuilding or retransferring music:
+
+```powershell
+scp .\scripts\deploy-linux.sh .\scripts\wait-for-container.sh root@10.10.10.177:/opt/rehearsal-room/
+ssh root@10.10.10.177 'release=$(find /opt/rehearsal-room/releases -mindepth 1 -maxdepth 1 -type d | sort | tail -n 1); test -n "$release" && bash /opt/rehearsal-room/deploy-linux.sh /opt/rehearsal-room "$release" 0 skip-build'
+```
+
+View logs after a successful deployment:
 
 ```sh
 ssh root@10.10.10.177 'cd /opt/rehearsal-room/current && docker compose --env-file /opt/rehearsal-room/.env logs --tail=100 -f'

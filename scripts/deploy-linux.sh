@@ -5,6 +5,11 @@ umask 077
 
 base=${1:?Deployment directory required}
 release=${2:?Release directory required}
+build_mode=${4:-build}
+if [[ "$build_mode" != build && "$build_mode" != skip-build ]]; then
+  echo 'Expected build or skip-build mode.' >&2
+  exit 1
+fi
 if [[ "$base" != /opt/rehearsal-room || "$release" != "$base"/releases/* ]]; then
   echo 'Unexpected deployment path.' >&2
   exit 1
@@ -43,8 +48,19 @@ export PORT="$host_port"
 compose=(docker compose --project-name rehearsal-room --env-file "$base/.env" -f "$release/compose.yaml")
 # A fixed project name preserves the same named data volume across releases.
 # Existing containers stay running while the next image builds.
-"${compose[@]}" build
-"${compose[@]}" up -d --wait --wait-timeout 180
+if [[ "$build_mode" == skip-build ]]; then
+  docker image inspect rehearsal-room:local >/dev/null
+else
+  "${compose[@]}" build
+fi
+"${compose[@]}" up -d --no-build
+container=$("${compose[@]}" ps -a -q rehearsal-room)
+if [[ -z "$container" ]] || ! bash "$(dirname "${BASH_SOURCE[0]}")/wait-for-container.sh" "$container"; then
+  "${compose[@]}" ps -a >&2 || true
+  "${compose[@]}" logs --tail=80 rehearsal-room >&2 || true
+  echo 'Rehearsal-room startup failed. The release was not promoted.' >&2
+  exit 1
+fi
 
 # Check real HTTP, repertoire, assets, and the FFmpeg-generated performance mix.
 "${compose[@]}" exec -T rehearsal-room node --input-type=module - <<'NODE'
@@ -92,3 +108,7 @@ ln -sfn "$release" "$base/current"
 "${compose[@]}" ps
 echo "Deployed release: $release"
 echo 'Director password: /opt/rehearsal-room/.env (existing password preserved).'
+if [[ -n "${SSH_CONNECTION:-}" ]]; then
+  read -r client_address client_port server_address server_port <<< "$SSH_CONNECTION"
+  echo "Open http://${server_address}:${host_port}"
+fi
