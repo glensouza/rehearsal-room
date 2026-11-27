@@ -3,8 +3,8 @@
 param(
     [ValidatePattern('^[a-zA-Z0-9_.-]+@[a-zA-Z0-9_.-]+$')]
     [string]$Server = 'root@10.10.10.177',
-    [ValidateRange(1, 65535)]
-    [int]$Port = 8090
+    [ValidateRange(0, 65535)]
+    [int]$Port = 0
 )
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
@@ -44,7 +44,7 @@ try {
     if ($branch -ne 'main') { throw 'Switch to main before deploying.' }
     # Never force-push an existing remote history.
     Invoke-Checked 'git' @('push', '-u', 'origin', 'main')
-    Invoke-Checked 'ssh' @($Server, 'command -v docker >/dev/null && docker compose version && command -v tar >/dev/null && command -v bash >/dev/null')
+    Invoke-Checked 'ssh' @($Server, 'command -v docker >/dev/null && docker compose version && command -v tar >/dev/null && command -v bash >/dev/null && command -v ss >/dev/null')
 
     $commit = & git rev-parse --short HEAD
     if ($LASTEXITCODE -ne 0) { throw 'Could not read the current commit.' }
@@ -61,7 +61,11 @@ try {
     Invoke-Checked 'ssh' @($Server, "tar -xf '$release/source.tar' -C '$release' && rm -f '$release/source.tar' && bash '$release/scripts/deploy-linux.sh' '$deployBase' '$release' '$Port'")
 
     $serverName = $Server.Split('@')[-1]
-    Write-Host "Deployment checks passed. Open http://${serverName}:${Port}"
+    $selectedPort = & ssh $Server "cat '$deployBase/port'"
+    if ($LASTEXITCODE -ne 0 -or $selectedPort -notmatch '^[0-9]{1,5}$' -or [int]$selectedPort -lt 1 -or [int]$selectedPort -gt 65535) {
+        throw 'Deployment completed, but its port could not be read. Check /opt/rehearsal-room/port on the server.'
+    }
+    Write-Host "Deployment checks passed. Open http://${serverName}:${selectedPort}"
     Write-Host 'Logs: ssh root@10.10.10.177 "cd /opt/rehearsal-room/current && docker compose --env-file /opt/rehearsal-room/.env logs --tail=100"'
     Write-Host 'Private music was transferred over SSH; .env and music were not pushed to GitHub.'
 } finally {

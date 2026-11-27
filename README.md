@@ -14,7 +14,7 @@ The repository includes source code, Docker configuration, tests and preparation
 
 ## Publish and deploy to the Linux server
 
-The target is `root@10.10.10.177`, using `/opt/rehearsal-room` and port 8090. The Linux host needs Docker Engine with the Compose plugin, Bash and tar. Your Windows terminal needs Git, SSH, SCP and tar, GitHub push access, and SSH access to that host. The helper uses your normal GitHub/SSH authentication and may prompt for SSH credentials or host-key verification.
+The target is `root@10.10.10.177`, using `/opt/rehearsal-room`. The helper checks TCP listeners and Docker-published ports, reuses the existing rehearsal app port on updates, or selects a free port in 8200-8299 for a new installation. The Linux host needs Docker Engine with the Compose plugin, Bash, tar and `ss` (iproute2). Your Windows terminal needs Git, SSH, SCP and tar, GitHub push access, and SSH access to that host. The helper uses your normal GitHub/SSH authentication and may prompt for SSH credentials or host-key verification.
 
 From the existing project folder in a normal PowerShell terminal:
 
@@ -23,9 +23,9 @@ cd "C:\Users\EE310.SMCWAN\Downloads\rehearsal-room"
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\publish-and-deploy.ps1
 ```
 
-The helper pushes committed `main` to GitHub without force, transfers committed source plus ignored music directly to a new release directory, and installs `.env` only when the server does not already have one. It builds the container, waits for health, checks chart/PDF/favicon downloads, and checks the actual generated band MP3. Successful releases are available at **http://10.10.10.177:8090** by default. Pass `-Port 8091` to choose another host port. The `current` symlink records the last release that passed these checks. A failed verification stops the helper; inspect the service logs before retrying. The helper does not automatically roll back a container that has already been replaced.
+The helper pushes committed `main` to GitHub without force, transfers committed source plus ignored music directly to a new release directory, and installs `.env` only when the server does not already have one. It builds the container, waits for health, checks chart/PDF/favicon downloads, and checks the actual generated band MP3. After success, the helper prints the actual **http://10.10.10.177:PORT** URL and records the port in `/opt/rehearsal-room/port`. Do not assume a port is available: 8080 hosts VS Code Server and 8090 hosts Mylar on this machine. Pass `-Port NUMBER` to request a particular port; an occupied port belonging to another service is rejected before changing the server configuration. The `current` symlink records the last release that passed these checks. A failed verification stops the helper; inspect the service logs before retrying. The helper does not automatically roll back a container that has already been replaced.
 
-Save and commit code changes before rerunning. The fixed Compose project name preserves the `rehearsal-room_rehearsal-data` volume between releases. This creates a server installation from the current seed; it does **not** migrate the existing Windows Docker volume or unsaved browser edits. Export saved timing maps and notes before migration, and keep the Windows volume as a backup. Server `.env` is at `/opt/rehearsal-room/.env`; existing credentials are preserved on updates. The helper backs up the server `.env` into the private release directory and sets PORT to the requested `-Port` (default 8090), so an old 8080 setting cannot keep colliding with VS Code Server.
+Save and commit code changes before rerunning. The fixed Compose project name preserves the `rehearsal-room_rehearsal-data` volume between releases. This creates a server installation from the current seed; it does **not** migrate the existing Windows Docker volume or unsaved browser edits. Export saved timing maps and notes before migration, and keep the Windows volume as a backup. Server `.env` is at `/opt/rehearsal-room/.env`; existing credentials are preserved on updates. The helper backs up the server `.env` into the private release directory and sets PORT to the selected available port, so an old local 8080 or 8090 setting cannot collide with another server application. Omitting `-Port` (or setting it to 0) selects automatically.
 
 View logs:
 
@@ -40,7 +40,7 @@ cd /opt/rehearsal-room/current
 docker compose --env-file /opt/rehearsal-room/.env up -d
 ```
 
-The app uses HTTP on the local network. For access outside that network, put it behind HTTPS and preserve unbuffered SSE connections. Docker publishes port 8090 on the host by default (8080 is reserved for VS Code Server on this deployment); its firewall and network must allow your iPads to reach it.
+The app uses HTTP on the local network. For access outside that network, put it behind HTTPS and preserve unbuffered SSE connections. Docker publishes the selected host port; its firewall and network must allow your iPads to reach it. Direct `docker compose` commands use `.env` PORT (or 8090 if absent); only the SSH deployment helper automatically selects an available server port.
 
 ## Start or update Docker Desktop
 

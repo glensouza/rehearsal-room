@@ -5,17 +5,14 @@ umask 077
 
 base=${1:?Deployment directory required}
 release=${2:?Release directory required}
-host_port=${3:-8090}
-if [[ ! "$host_port" =~ ^[0-9]{1,5}$ ]] || (( 10#$host_port < 1 || 10#$host_port > 65535 )); then
-  echo 'Port must be between 1 and 65535.' >&2
-  exit 1
-fi
 if [[ "$base" != /opt/rehearsal-room || "$release" != "$base"/releases/* ]]; then
   echo 'Unexpected deployment path.' >&2
   exit 1
 fi
 command -v docker >/dev/null
 docker compose version
+host_port=$(bash "$release/scripts/select-port.sh" "${3:-0}")
+echo "Selected rehearsal-room host port: $host_port"
 if [[ -e "$base/current" && ! -L "$base/current" ]]; then
   echo "$base/current exists and is not a release symlink; refusing to replace it." >&2
   exit 1
@@ -90,6 +87,7 @@ console.log(JSON.stringify({ healthy: true, song: song.title, measures: song.mea
 NODE
 
 # Promote only after health and media checks succeed. Keep previous releases.
+printf '%s\n' "$host_port" > "$base/port"
 ln -sfn "$release" "$base/current"
 "${compose[@]}" ps
 echo "Deployed release: $release"
