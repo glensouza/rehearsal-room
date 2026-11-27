@@ -2,6 +2,26 @@
 
 A mobile-friendly React/TypeScript rehearsal app served by one Docker container, with chart following, live director cues and instrument practice mixes.
 
+Player site: **https://rehearsal-room.coronasda.church/**. The direct LAN deployment currently uses port 8200; player-facing links should use the HTTPS address.
+
+## Instructions and video lessons
+
+**Instructions** is the third top-level view beside Player and Director. Open it directly with `https://rehearsal-room.coronasda.church/?help=1`. It includes a searchable button reference, player/director filters, 11 real interface screenshots with 58 numbered targets, enlarged screenshot dialogs, storage/recovery guidance and eight video slots. Opening help pauses practice playback and suppresses rehearsal keyboard shortcuts while retaining unsaved timing edits. Return to rehearsal restores the current editor or live view.
+
+The video slots are explicitly marked as placeholders and play the two-second Corona Collective bumper. To publish an actual lesson, place its MP4 under `client/public/instructions/` and add `src: '/instructions/your-video.mp4'` to the matching object in `client/src/instructions-content.ts` (`guideVideos`). An optional `poster` sets its thumbnail. A slot with `src` shows as a video walkthrough; slots without it remain labeled coming soon. Rebuild and deploy after changing these files.
+
+Public screenshot assets use an original demonstration exercise, not the church’s private sheet music. The capture tool runs an isolated local server with synthetic audio and its own data directory. It does not connect to or modify the rehearsal installation. To refresh screenshots after an interface change, run from normal Windows PowerShell with Node 24, Edge, Python, Pillow and NumPy:
+
+```powershell
+python scripts/prepare_instructions_demo.py --output ..\tmp\instructions-capture\demo
+npm.cmd run build
+node scripts/capture-instructions.mjs ..\tmp\instructions-capture\demo
+npm.cmd run build
+node scripts/capture-instructions.mjs ..\tmp\instructions-capture\demo --qa
+```
+
+The final check scrolls through lazy-loaded images, checks enlarged screenshots, and verifies the guide at a 390px phone width. It writes desktop/mobile review images in the isolated demo directory. The capture helper uses a separate headless Edge profile; `EDGE_PATH` can select another installed Edge executable.
+
 React and TypeScript run in the browser; Node.js serves the API and static files, and FFmpeg creates instrument mixes. Live director cues use Server-Sent Events (SSE). Each iPad selects one or two instruments independently.
 
 ## Repository and private files
@@ -126,7 +146,7 @@ A recording-follow option is available while editing; the default preview is pin
 
 A server restart or an eight-hour session expiry requires unlocking again. The current client retains pending saves and retries after login. Unsaved timing changes also have a per-tab sessionStorage recovery copy. Refresh offers Restore/Download/Discard; a revision mismatch disables automatic restore. Switching songs offers to retain the tab draft. Permanently closing the tab is not guaranteed to preserve sessionStorage. Save to the server or download a backup for durable storage. Export timing map and notes is per-song and does not include its media or PDFs.
 
-Library maps, notes, live position and generated mixes use the rehearsal-data named volume. Back up the complete volume for a full copy. Application credentials are not included in share links.
+Library maps, notes, live position and generated mixes use the rehearsal-data named volume. For a complete recovery backup, keep the volume together with your private prepared `seed/library/` folders and server `.env`. The source repository does not include those private files. Application credentials are not included in share links.
 
 ## Future MuseScore updates
 

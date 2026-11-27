@@ -33,14 +33,16 @@ test('React workflow and fixed timing controls through Piano measures 13-15',asy
  Object.defineProperty(dom.window.HTMLMediaElement.prototype,'paused',{get(){return !this._playing}});
  dom.window.HTMLMediaElement.prototype.play=function(){this._playing=true;this.dispatchEvent(new dom.window.Event('play'));return Promise.resolve();};
  dom.window.HTMLMediaElement.prototype.pause=function(){this._playing=false;this.dispatchEvent(new dom.window.Event('pause'));};
+ dom.window.scrollTo=()=>{};
  dom.window.HTMLElement.prototype.scrollTo=function(options){this._scrollCalls??=[];this._scrollCalls.push(options);if(typeof options.top==='number')this.scrollTop=options.top;if(typeof options.left==='number')this.scrollLeft=options.left;};
- const tempFile=path.join(root,'client','src',`.ui-test-${randomUUID()}.mjs`);const performanceFile=tempFile.replace('.mjs','-performance.mjs');let testRoot;
+ const tempFile=path.join(root,'client','src',`.ui-test-${randomUUID()}.mjs`);const performanceFile=tempFile.replace('.mjs','-performance.mjs');const instructionsFile=tempFile.replace('.mjs','-instructions.mjs');let testRoot;
  try{
   let source=await readFile(path.join(root,'client','src','main.tsx'),'utf8');source=source.replace("import './style.css';",'').replaceAll("'../../shared/model'","'../../shared/model.ts'");
   source=source.replace("createRoot(document.getElementById('root')!).render(<App/>);","export const testRoot=createRoot(document.getElementById('root')!);testRoot.render(<App/>);");
   const performanceSource=await readFile(path.join(root,'client','src','PerformanceRoom.tsx'),'utf8');
   await writeFile(performanceFile,ts.transpileModule(performanceSource,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2023,module:ts.ModuleKind.ESNext}}).outputText);
   source=source.replace("'./PerformanceRoom.tsx'",JSON.stringify('./'+path.basename(performanceFile)));
+  const instructionsSource=await readFile(path.join(root,'client','src','InstructionsPage.tsx'),'utf8');await writeFile(instructionsFile,ts.transpileModule(instructionsSource,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2023,module:ts.ModuleKind.ESNext}}).outputText);source=source.replace("'./InstructionsPage.tsx'",JSON.stringify('./'+path.basename(instructionsFile)));
   const compiled=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2023,module:ts.ModuleKind.ESNext,verbatimModuleSyntax:true}}).outputText;await writeFile(tempFile,compiled);({testRoot}=await import(pathToFileURL(tempFile).href));
   for(let i=0;i<30&&!dom.window.document.querySelector('video');i++)await settle(50);
   const document=dom.window.document;assert.match(document.body.textContent,/Go Tell It on the Mountain/);assert.match(document.body.textContent,/91 saved bar starts are estimated/);assert.equal(document.querySelector('.practice-upgrade'),null);
@@ -205,19 +207,37 @@ test('React workflow and fixed timing controls through Piano measures 13-15',asy
   const clickMix=text=>[...document.querySelectorAll('.practice-mixer button')].find(b=>b.textContent===text).click();
   clickMix('Solo my instrument');await waitFor(()=>document.querySelector('video').getAttribute('src')?.includes('/audio/alto-saxophone-1.mp3'));
   assert.equal(document.querySelector('.play-button').disabled,false);
+  const mixButton=text=>[...document.querySelectorAll('.practice-mixer button')].find(b=>b.textContent===text);assert.equal(mixButton('Solo my instrument').getAttribute('aria-pressed'),'true');assert.equal(mixButton('Performance band').getAttribute('aria-pressed'),'false');
   clickMix('Band without my instrument');await waitFor(()=>document.querySelector('video').getAttribute('src')?.includes('/practice-'));
+  assert.equal(mixButton('Band without my instrument').getAttribute('aria-pressed'),'true');assert.equal(mixButton('Solo my instrument').getAttribute('aria-pressed'),'false');assert.equal(mixButton('Performance band').getAttribute('aria-pressed'),'false');
   const args=mixedInputs.at(-1);assert.equal(args.filter(a=>a==='-i').length,9);assert.ok(!args.some(a=>a.endsWith('guitar.mp3')||a.endsWith('drums.mp3')||a.endsWith('alto-saxophone-1.mp3')));
+  clickMix('Saxophones');await waitFor(()=>mixButton('Saxophones').getAttribute('aria-pressed')==='true');assert.equal(mixButton('Performance band').getAttribute('aria-pressed'),'false');assert.equal(mixButton('Band without my instrument').getAttribute('aria-pressed'),'false');clickMix('Performance band');await waitFor(()=>mixButton('Performance band').getAttribute('aria-pressed')==='true');assert.equal(mixButton('Saxophones').getAttribute('aria-pressed'),'false');
   const currentVideo=document.querySelector('video');currentVideo.currentTime=106.9;await settle(180);assert.equal(document.querySelector('.transport-measure strong').textContent,'50');
   const partMenu=document.querySelector('#part');partMenu.value='piano';partMenu.dispatchEvent(new dom.window.Event('change',{bubbles:true}));await settle();
   [...document.querySelectorAll('[role=tab]')].find(b=>b.textContent==='Timing editor').click();await settle();document.querySelector('[aria-label="Show measure 6 in timing chart"]').click();await settle();
   assert.match(document.querySelector('[aria-label="Chart while editing timing"]').textContent,/Rest 2 of 7/);
   const restHits=[...document.querySelectorAll('.timing-chart-preview .measure-hit')].filter(b=>b.getAttribute('aria-current')==='true');assert.equal(restHits.length,1,'One printed rest block highlights the current logical measure');
 
+
+  // Reading help preserves the editor, suppresses rehearsal shortcuts and pauses audio.
+  currentVideo.currentTime=corrected.store.get().timings[5].seconds+.01;document.querySelector('.mark-now').click();await settle();
+  const pendingTime=document.querySelector('[aria-label="Measure 6 start"]').value;
+  const targetBeforeGuide=document.querySelector('#mark-bar').value;
+  [...document.querySelectorAll('.role-switch button')].find(b=>b.textContent==='Instructions').click();await settle();
+  assert.equal(document.querySelector('.workspace').hidden,true);assert.ok(document.querySelector('.instructions-page'));
+  assert.equal(document.querySelectorAll('.guide-video-card video').length,8);assert.ok(document.querySelector('.guide-site-link').href.startsWith('https://rehearsal-room.coronasda.church/'));
+  assert.equal(document.querySelector('.transport'),null);assert.ok(dom.window.location.search.includes('help=1'));
+  dom.window.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'m',code:'KeyM'}));await settle();assert.equal(document.querySelector('[data-testid="timing-chart-measure"]').textContent,targetBeforeGuide);
+  assert.equal(document.querySelector('[aria-label="Measure 6 start"]').value,pendingTime);
+  [...document.querySelectorAll('.instructions-page button')].find(b=>b.textContent==='Return to rehearsal').click();await settle();
+  assert.equal(document.querySelector('.workspace').hidden,false);assert.equal(document.querySelector('#mark-bar').value,targetBeforeGuide);assert.ok(document.querySelector('.calibration-save'));
+  assert.equal(document.querySelector('[aria-label="Measure 6 start"]').value,pendingTime);assert.ok(dom.window.sessionStorage.getItem('rehearsal.timing-draft.'+correctedId));
+
  }finally{
   // Unmount to cancel application timers and animation frames before closing the virtual window.
   testRoot?.unmount();await settle(30);
   dom.window.close();globalThis.fetch=originalFetch;
   for(const key of Object.keys(replacements)){if(original[key])Object.defineProperty(globalThis,key,original[key]);else delete globalThis[key];}
-  app.server.closeAllConnections();await new Promise(resolve=>app.server.close(resolve));await rm(tempFile,{force:true});await rm(performanceFile,{force:true});assert.ok(path.resolve(temporary).startsWith(path.resolve(tmpdir())+path.sep+'rehearsal-ui-'));await rm(temporary,{recursive:true,force:true});
+  app.server.closeAllConnections();await new Promise(resolve=>app.server.close(resolve));await rm(tempFile,{force:true});await rm(performanceFile,{force:true});await rm(instructionsFile,{force:true});assert.ok(path.resolve(temporary).startsWith(path.resolve(tmpdir())+path.sep+'rehearsal-ui-'));await rm(temporary,{recursive:true,force:true});
  }
 });

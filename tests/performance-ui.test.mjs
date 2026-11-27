@@ -142,6 +142,12 @@ test('live stand: previous/current/next across systems, local parts, fixed contr
     reactRoot.render(React.createElement(PerformanceRoom,{...props,key:'shared-reload',song:corrected,director:false}));await settle();assert.equal(document.querySelectorAll('.live-part').length,2);assert.deepEqual([...document.querySelectorAll('.stand-settings select')].map(s=>s.value),shared);
     await cueBar(7);clickText('Remove second instrument');await settle();assert.equal(document.querySelectorAll('.live-part').length,1);assert.equal(document.querySelector('[aria-label="Stand instrument 1"]').value,personalPart);assert.deepEqual(JSON.parse(localStorage.getItem(`rehearsal.stand.parts.${corrected.id}`)),[personalPart]);assert.equal(new URL(location.href).searchParams.get('parts'),personalPart);
     reactRoot.render(React.createElement(PerformanceRoom,{...props,key:'personal-reload',song:corrected,director:false}));await settle();assert.equal(document.querySelectorAll('.live-part').length,1);assert.equal(requests.length,beforeChoices,'Changing a stand layout never sends director commands');
+
+    // Instructions hides the portal controls and blocks director keyboard cues.
+    reactRoot.render(React.createElement(PerformanceRoom,{...props,key:'guide-hidden',song:corrected,hidden:true}));await settle();await cueBar(7);
+    const requestsBeforeHelp=requests.length;assert.equal(document.querySelector('.live-controls').hidden,true);
+    dom.window.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'ArrowRight',code:'ArrowRight'}));await settle();assert.equal(requests.length,requestsBeforeHelp);
+    reactRoot.render(React.createElement(PerformanceRoom,{...props,key:'guide-hidden',song:corrected,hidden:false}));await settle();assert.equal(document.querySelector('.live-controls').hidden,false);
   } finally {
     reactRoot?.unmount(); await settle(); dom.window.close(); globalThis.fetch = originalFetch;
     for (const [key, descriptor] of Object.entries(originals)) { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key]; }

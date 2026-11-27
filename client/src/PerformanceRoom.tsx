@@ -68,8 +68,8 @@ function MeasureStrip({ part, bar, total }: { part: Part; bar: number; total: nu
   </div></div></div>;
 }
 
-export function PerformanceRoom({ song, director, unlocked, unlock, expired, blocked, onSongCue }: {
-  song: Song; director: boolean; unlocked: boolean; unlock: React.ReactNode; expired: () => void; blocked: boolean; onSongCue?: (id: string) => void;
+export function PerformanceRoom({ hidden = false, song, director, unlocked, unlock, expired, blocked, onSongCue }: {
+  hidden?: boolean; song: Song; director: boolean; unlocked: boolean; unlock: React.ReactNode; expired: () => void; blocked: boolean; onSongCue?: (id: string) => void;
 }) {
   const [cue, setCue] = useState<PerformanceState>();
   const [connection, setConnection] = useState('Connecting');
@@ -135,7 +135,7 @@ export function PerformanceRoom({ song, director, unlocked, unlock, expired, blo
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
-      if (blocked || !director || !unlocked || event.repeat || event.ctrlKey || event.metaKey || event.altKey || target.isContentEditable || /INPUT|SELECT|TEXTAREA|BUTTON/.test(target.tagName)) return;
+      if (hidden || blocked || !director || !unlocked || event.repeat || event.ctrlKey || event.metaKey || event.altKey || target.isContentEditable || /INPUT|SELECT|TEXTAREA|BUTTON/.test(target.tagName)) return;
       if (['ArrowRight', 'PageDown', 'KeyN'].includes(event.code)) { event.preventDefault(); send('next'); }
       if (['ArrowLeft', 'PageUp'].includes(event.code)) { event.preventDefault(); send('previous'); }
     };
@@ -166,7 +166,7 @@ export function PerformanceRoom({ song, director, unlocked, unlock, expired, blo
       accept(result); setFollowing(true); setMessage('Song cued for every following stand. Start the session when ready.');
     } catch (e) { setMessage((e as Error).message); }
   }
-  const controls = <footer className="live-controls" aria-label="Fixed live performance controls">
+  const controls = <footer hidden={hidden} className="live-controls" aria-label="Fixed live performance controls">
     {director ? <><button disabled={!unlocked || !ready || blocked} onClick={() => send('previous')}>Previous</button><button className="primary live-next" disabled={!unlocked || !ready || blocked} onClick={() => send('next')}>Next measure</button><button disabled={!unlocked || !ready || blocked} onClick={() => send(cue?.active ? 'hold' : 'start')}>{cue?.active ? 'Hold session' : 'Start session'}</button></> : <><button onClick={() => { setBrowse(Math.max(1, shownBar - 1)); setFollowing(false); }}>Browse previous</button><button className={following ? 'primary' : ''} aria-pressed={following} onClick={() => setFollowing(true)}>{following ? 'Following band' : `Rejoin measure ${cue?.bar ?? '—'}`}</button><button onClick={() => { setBrowse(Math.min(song.measures, shownBar + 1)); setFollowing(false); }}>Browse next</button></>}
     <form onSubmit={jumpTo}><label htmlFor="live-jump">{director ? 'Cue measure' : 'Browse measure'}</label><input id="live-jump" type="number" min={1} max={song.measures} value={jump} onChange={e => setJump(e.target.value)}/><button disabled={director && (!unlocked || !ready || blocked)}>Go</button></form>
   </footer>;

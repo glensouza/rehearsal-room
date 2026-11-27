@@ -10,6 +10,7 @@ import { followChartRow } from './chart-follow.ts';
 import { timingDraftChanged, draftStorageKey, captureTimingDraft, readTimingDraft } from './timing-draft.ts';
 import type { TimingDraft } from './timing-draft.ts';
 import { PerformanceRoom } from './PerformanceRoom.tsx';
+import { InstructionsPage } from './InstructionsPage.tsx';
 import './style.css';
 
 
@@ -63,6 +64,8 @@ function Rehearsal({ songId, defaultSongId, songs, onSongChange, refreshLibrary 
 
   const [song, setSong] = useState<Song>(); const [media, setMedia] = useState<MediaState>(); const [fatal, setFatal] = useState('');
 
+  const [instructionsOpen, setInstructionsOpen] = useState(query.get('help') === '1');
+  const [pendingMixChoice, setPendingMixChoice] = useState('');
   const [role, setRole] = useState<'player' | 'director'>(readLocal('rehearsal.role', 'player'));
 
   const [partId, setPartId] = useState(query.get('part') || readLocal(`rehearsal.part.${songId}`, readLocal('rehearsal.part', 'alto-saxophone-1')));
@@ -84,9 +87,9 @@ function Rehearsal({ songId, defaultSongId, songs, onSongChange, refreshLibrary 
   const [countIn, setCountIn] = useState(0); const [counting, setCounting] = useState(0); const [volume, setVolume] = useState(.8);
 
   const sourceRef = useRef('');
-  const [mixRequest, setMixRequest] = useState<{parts:string[];label:string}>();
+  const [mixRequest, setMixRequest] = useState<{parts:string[];label:string;choice:string}>();
   const [mixStatus, setMixStatus] = useState('');
-  const [selectedMix, setSelectedMix] = useState<{url:string;label:string}>();
+  const [selectedMix, setSelectedMix] = useState<{url:string;label:string;choice:string}>();
   const mixGeneration = useRef(0);
   const [source, setSource] = useState(''); const [offset, setOffset] = useState(0);
 
@@ -124,12 +127,16 @@ function Rehearsal({ songId, defaultSongId, songs, onSongChange, refreshLibrary 
   const calibrationSystem = part?.systems.find(s => s.start <= calibrationBar && s.end >= calibrationBar);
   const excludedNames = song?.practiceAudio?.excludedParts.map(id=>song.parts.find(p=>p.id===id)?.name || id).join(' and ') || '';
   const practiceEdition = song && !song.practiceAudio ? songs.find(s=>s.title===song.title+' - Corrected practice' && s.arranger===song.arranger) : undefined;
+  const activeMixChoice = selectedMix?.url === source ? selectedMix.choice : media?.practice?.band.status === 'ready' && media.practice.band.url === source ? 'band' : song?.practiceAudio?.tracks.find(track => track.url === source) ? `solo:${song.practiceAudio.tracks.find(track => track.url === source)!.partId}` : '';
+  const mixButtonProps = (choice: string) => ({ 'aria-pressed': activeMixChoice === choice, 'aria-busy': pendingMixChoice === choice, className: [activeMixChoice === choice ? 'selected' : '', pendingMixChoice === choice ? 'preparing' : ''].filter(Boolean).join(' ') });
   const estimated = song?.timings.filter(t => !t.verified).length || 0;
   const timingDirty = timingDraftChanged(song, draft, times);
 
   const notify = (text: string) => setToast(text);
   const measureNumber = (n: number) => Math.round(bounded(n, 1, song?.measures || Number.MAX_SAFE_INTEGER));
   useEffect(() => { try { localStorage.setItem('rehearsal.role', JSON.stringify(role)); } catch {} }, [role]);
+
+  useEffect(() => { const url = new URL(location.href); if (instructionsOpen) url.searchParams.set('help', '1'); else url.searchParams.delete('help'); window.history.replaceState(null, '', url.href); }, [instructionsOpen]);
 
   function resetDraft(s: Song) { setDraft(s.timings.map(t => ({ ...t }))); setTimes(Object.fromEntries(s.timings.map(t => [t.bar, formatTime(t.seconds, true)]))); }
 
@@ -324,15 +331,15 @@ function Rehearsal({ songId, defaultSongId, songs, onSongChange, refreshLibrary 
 
   }
 
-  async function preparePracticeMix(parts: string[], label: string) {
-    const generation=++mixGeneration.current;setMixRequest(undefined);setMixStatus(`Preparing ${label.toLowerCase()}...`);
+  async function preparePracticeMix(parts: string[], label: string, choice: string) {
+    const generation=++mixGeneration.current;setPendingMixChoice(choice);setMixRequest(undefined);setMixStatus(`Preparing ${label.toLowerCase()}...`);
     try {
       const result=await api<PracticeMix>(songApi('/api/media/mix'),'POST',{parts,retry:true});
       if(generation!==mixGeneration.current)return;
-      if(result.status==='ready') {setSelectedMix({url:result.url,label});chooseSource(result.url);setMixStatus(label+' ready. Press Play.');}
-      else if(result.status==='failed')setMixStatus(result.message);
-      else setMixRequest({parts,label});
-    } catch(e) {if(generation===mixGeneration.current)setMixStatus((e as Error).message);}
+      if(result.status==='ready') {setSelectedMix({url:result.url,label,choice});chooseSource(result.url,true);setPendingMixChoice('');setMixStatus(label+' ready. Press Play.');}
+      else if(result.status==='failed'){setMixStatus(result.message);setPendingMixChoice('');}
+      else setMixRequest({parts,label,choice});
+    } catch(e) {if(generation===mixGeneration.current){setMixStatus((e as Error).message);setPendingMixChoice('');}}
   }
   useEffect(()=>{
     if(!mixRequest)return;let disposed=false;let running=false;const generation=mixGeneration.current;
@@ -341,15 +348,17 @@ function Rehearsal({ songId, defaultSongId, songs, onSongChange, refreshLibrary 
       try {
         const result=await api<PracticeMix>(songApi('/api/media/mix'),'POST',{parts:mixRequest.parts});
         if(disposed || generation!==mixGeneration.current)return;
-        if(result.status==='ready') {setSelectedMix({url:result.url,label:mixRequest.label});chooseSource(result.url);setMixStatus(mixRequest.label+' ready. Press Play.');setMixRequest(undefined);}
-        if(result.status==='failed') {setMixStatus(result.message);setMixRequest(undefined);}
-      } catch(e) {if(!disposed){setMixStatus((e as Error).message);setMixRequest(undefined);}}
+        if(result.status==='ready') {setSelectedMix({url:result.url,label:mixRequest.label,choice:mixRequest.choice});chooseSource(result.url,true);setPendingMixChoice('');setMixStatus(mixRequest.label+' ready. Press Play.');setMixRequest(undefined);}
+        if(result.status==='failed') {setMixStatus(result.message);setMixRequest(undefined);setPendingMixChoice('');}
+      } catch(e) {if(!disposed && generation===mixGeneration.current){setMixStatus((e as Error).message);setMixRequest(undefined);setPendingMixChoice('');}}
       finally {running=false;}
     },1000);
     return ()=>{disposed=true;clearInterval(timer);};
   },[mixRequest]);
 
-  function chooseSource(value: string) {
+  function chooseSource(value: string, fromMix = false) {
+    if (!fromMix) { mixGeneration.current++; setMixRequest(undefined); setPendingMixChoice(''); }
+    video.current?.pause();
 
     const track = media?.tracks.find(t => t.url === value); pendingSeek.current = clock; setOffset(track?.offset || 0); setSource(value); setPlaying(false); stopCount();
 
@@ -462,7 +471,7 @@ function Rehearsal({ songId, defaultSongId, songs, onSongChange, refreshLibrary 
     const handler = (e: KeyboardEvent) => {
 
       const element = e.target as HTMLElement;
-      if (reauthRequired || recoverableDraft || pendingSong || tab === 'performance') return;
+      if (instructionsOpen || reauthRequired || recoverableDraft || pendingSong || tab === 'performance') return;
       if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || element.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(element.tagName)) return;
       if (e.code === 'KeyM' && tab === 'timing' && unlocked && source && !busy) {
         e.preventDefault(); if (!e.repeat) markTime(); return;
@@ -521,9 +530,17 @@ function Rehearsal({ songId, defaultSongId, songs, onSongChange, refreshLibrary 
 
   return <>
 
-    <header className="topbar"><a className="brand" href="/"><span className="brand-mark"><Icon name="music"/></span><span>Rehearsal<span className="brand-light"> Room</span></span></a><div className="role-switch" aria-label="Rehearsal view"><button className={role === 'player' ? 'selected' : ''} onClick={() => { setRole('player'); if (tab !== 'performance') setTab('chart'); if (partId === 'score') setPartId(song.parts.find(p => p.id !== 'score')?.id || song.parts[0].id); }}>Player</button><button className={role === 'director' ? 'selected' : ''} onClick={() => { setRole('director'); if (tab !== 'performance') setTab('chart'); setPartId(song.parts.find(p => p.id === 'score')?.id || song.parts[0].id); }}>Director</button></div><button className="share-top" onClick={() => void shareLink()}><Icon name="share" size={17}/><span>Share practice</span></button></header>
+    <header className="topbar"><a className="brand" href="/"><span className="brand-mark"><Icon name="music"/></span><span>Rehearsal<span className="brand-light"> Room</span></span></a>
+      <div className="role-switch" aria-label="Rehearsal view">
+        <button aria-pressed={!instructionsOpen && role==='player'} className={!instructionsOpen && role==='player'?'selected':''} onClick={()=>{setInstructionsOpen(false);setRole('player');if(tab!=='performance')setTab('chart');if(partId==='score')setPartId(song.parts.find(p=>p.id!=='score')?.id||song.parts[0].id);}}>Player</button>
+        <button aria-pressed={!instructionsOpen && role==='director'} className={!instructionsOpen && role==='director'?'selected':''} onClick={()=>{setInstructionsOpen(false);setRole('director');if(tab!=='performance')setTab('chart');setPartId(song.parts.find(p=>p.id==='score')?.id||song.parts[0].id);}}>Director</button>
+        <button aria-pressed={instructionsOpen} className={instructionsOpen?'selected':''} onClick={()=>{video.current?.pause();stopCount();setInstructionsOpen(true);window.scrollTo?.({top:0});}}>Instructions</button>
+      </div>
+      <button className="share-top" hidden={instructionsOpen} onClick={()=>void shareLink()}><Icon name="share" size={17}/><span>Share practice</span></button>
+    </header>
+    {instructionsOpen && <InstructionsPage onClose={()=>setInstructionsOpen(false)}/>}
 
-    <main className={tab === 'timing' && unlocked ? 'workspace calibrating-workspace' : 'workspace'}>
+    <main hidden={instructionsOpen} className={tab === 'timing' && unlocked ? 'workspace calibrating-workspace' : 'workspace'}>
 
       <section className="song-library" aria-label="Song library"><label htmlFor="song-library">Song library<select id="song-library" value={songId} disabled={busy} onChange={e => requestSong(e.target.value)}>{songs.map(s => <option key={s.id} value={s.id}>{s.title} ? {s.arranger}</option>)}</select></label><button onClick={() => void refreshLibrary().catch(e => notify(e.message))}>Refresh library</button>{role === 'director' && <details><summary>Add an arrangement</summary><p>Import a prepared folder containing song.json, chart images, PDFs and an optional recording. MusicXML/PDF conversion into mapped charts is still a preparation step.</p>{unlocked ? <label className="folder-import">Arrangement folder<input type="file" multiple disabled={busy} ref={node => node?.setAttribute('webkitdirectory','')} onChange={e => void importFolder(e.target.files)}/></label> : unlockPanel()}{importStatus && <p role="status">{importStatus}</p>}</details>}</section>
 
@@ -539,13 +556,13 @@ function Rehearsal({ songId, defaultSongId, songs, onSongChange, refreshLibrary 
 
           <div className="panel-tabs"><div role="tablist" aria-label="Rehearsal workspace">{(['chart','performance','notes',...(role === 'director' ? ['timing'] : [])] as const).map(t => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'active' : ''} onClick={() => t === 'timing' ? openTimingEditor() : t === 'performance' ? openPerformance() : setTab(t as typeof tab)}>{t === 'chart' ? 'Chart' : t === 'performance' ? 'Live performance' : t === 'notes' ? 'Rehearsal notes' : 'Timing editor'}</button>)}</div><a href={part.pdf} target="_blank" rel="noreferrer" className="download-link"><Icon name="score" size={16}/>PDF</a></div>
 
-          {tab === 'performance' && <PerformanceRoom song={song} director={role === 'director'} unlocked={unlocked} unlock={unlockPanel()} expired={() => setUnlocked(false)} blocked={reauthRequired || !!recoverableDraft || !!pendingSong} onSongCue={requestSong}/>}
+          {tab === 'performance' && <PerformanceRoom hidden={instructionsOpen} song={song} director={role === 'director'} unlocked={unlocked} unlock={unlockPanel()} expired={() => setUnlocked(false)} blocked={reauthRequired || !!recoverableDraft || !!pendingSong} onSongCue={requestSong}/>}
 
           {tab === 'chart' && <>
 
             <div className="chart-toolbar"><div className="chart-title"><strong>{part.name}</strong><small>{part.reviewStatus==='unreviewed'?'Unreviewed ? excluded from performance mix':song.edition?'Corrected MuseScore notation':'Original written pitches'}</small></div><div className="chart-tools"><button className={focus ? 'toggle on' : 'toggle'} onClick={() => setFocus(f => !f)}>{focus ? 'Measure view' : 'Full chart'}</button><button className={follow ? 'toggle on' : 'toggle'} aria-label="Follow playback" aria-pressed={follow} onClick={() => setFollow(f => !f)}>{follow ? 'Following' : 'Follow playback'}</button><label className="zoom"><span>Zoom</span><select value={zoom} onChange={e => setZoom(Number(e.target.value))} aria-label="Chart zoom">{[75,100,125,150,200].map(n => <option key={n} value={n}>{n}%</option>)}</select></label></div></div>
 
-          {song.practiceAudio && <section className="card practice-mixer practice-toolbar" aria-label="Instrument practice mixes"><h2>Practice your part</h2><p>{partId==='score'?'Choose an instrument under Your chart to enable Solo and Band without my instrument.':'Choose how to rehearse with your instrument tracks.'}</p><div className="mix-buttons"><button onClick={()=>void preparePracticeMix(media?.practice?.defaultParts || song.practiceAudio!.tracks.filter(t=>!song.practiceAudio!.excludedParts.includes(t.partId)).map(t=>t.partId),'Performance band')}>Performance band</button><button disabled={partId==='score'} onClick={()=>void preparePracticeMix([partId],`${part.name} solo`)}>Solo my instrument</button><button disabled={partId==='score' || !media?.practice?.defaultParts.includes(partId) || (media?.practice?.defaultParts.length || 0)<2} onClick={()=>void preparePracticeMix(media!.practice!.defaultParts.filter(id=>id!==partId),`Band without ${part.name}`)}>Band without my instrument</button></div><div className="section-mixes">{[...new Set(song.parts.filter(p=>p.id!=='score'&&p.performanceEnabled!==false).map(p=>p.family))].map(family=><button key={family} onClick={()=>void preparePracticeMix(song.practiceAudio!.tracks.filter(t=>!song.practiceAudio!.excludedParts.includes(t.partId)&&song.parts.find(p=>p.id===t.partId)?.family===family).map(t=>t.partId),family)}>{family}</button>)}</div><p className="mix-status" role="status">{mixStatus || media?.practice?.band.message}</p>{selectedMix && <a href={selectedMix.url} download>Download this mix</a>}<p className="muted">{excludedNames ? `${excludedNames} stay out of the default band and section mixes.` : 'The performance band includes all enabled instruments.'}{excludedNames && ' Their unreviewed solo exports remain available in Recording format.'}</p></section>}
+          {song.practiceAudio && <section className="card practice-mixer practice-toolbar" aria-label="Instrument practice mixes"><h2>Practice your part</h2><p>{partId==='score'?'Choose an instrument under Your chart to enable Solo and Band without my instrument.':'Choose how to rehearse with your instrument tracks.'}</p><div className="mix-buttons"><button {...mixButtonProps('band')} onClick={()=>void preparePracticeMix(media?.practice?.defaultParts || song.practiceAudio!.tracks.filter(t=>!song.practiceAudio!.excludedParts.includes(t.partId)).map(t=>t.partId),'Performance band','band')}>Performance band</button><button {...mixButtonProps(`solo:${partId}`)} disabled={partId==='score'} onClick={()=>void preparePracticeMix([partId],`${part.name} solo`,`solo:${partId}`)}>Solo my instrument</button><button {...mixButtonProps(`minus:${partId}`)} disabled={partId==='score' || !media?.practice?.defaultParts.includes(partId) || (media?.practice?.defaultParts.length || 0)<2} onClick={()=>void preparePracticeMix(media!.practice!.defaultParts.filter(id=>id!==partId),`Band without ${part.name}`,`minus:${partId}`)}>Band without my instrument</button></div><div className="section-mixes">{[...new Set(song.parts.filter(p=>p.id!=='score'&&p.performanceEnabled!==false).map(p=>p.family))].map(family=><button key={family} {...mixButtonProps(`section:${family}`)} onClick={()=>void preparePracticeMix(song.practiceAudio!.tracks.filter(t=>!song.practiceAudio!.excludedParts.includes(t.partId)&&song.parts.find(p=>p.id===t.partId)?.family===family).map(t=>t.partId),family,`section:${family}`)}>{family}</button>)}</div><p className="mix-status" role="status">{mixStatus || media?.practice?.band.message}</p>{selectedMix && selectedMix.url===source && <a href={selectedMix.url} download>Download this mix</a>}<p className="muted">{excludedNames ? `${excludedNames} stay out of the default band and section mixes.` : 'The performance band includes all enabled instruments.'}{excludedNames && ' Their unreviewed solo exports remain available in Recording format.'}</p></section>}
 
             {practiceEdition && <div className="practice-upgrade"><span>Instrument practice tracks are available in the corrected edition.</span><button onClick={()=>requestSong(practiceEdition.id)}>Open corrected practice</button></div>}
 
@@ -606,7 +623,7 @@ function Rehearsal({ songId, defaultSongId, songs, onSongChange, refreshLibrary 
 
     </main>
 
-    {tab !== 'performance' && <footer className={tab === 'timing' && unlocked ? 'transport has-calibration' : 'transport'}><div className="transport-inner"><div className="transport-measure"><small>CURRENT MEASURE</small><div><strong>{bar}</strong><span className={currentTiming?.verified?'verified':'estimated'}>{currentTiming?.verified?'Verified':'Estimated'}</span></div></div><div className="transport-controls"><button className="icon-button" aria-label="Previous measure" onClick={()=>seekBar(bar-1)}><Icon name="prev"/></button><button className="play-button" aria-label={counting?'Cancel count-in':playing?'Pause':'Play'} disabled={!source} onClick={()=>void togglePlay()}>{counting ? <strong>{counting}</strong> : <Icon name={playing?'pause':'play'} size={26}/>}</button><button className="icon-button" aria-label="Next measure" onClick={()=>seekBar(bar+1)}><Icon name="next"/></button><button className={`icon-button transport-loop ${loop?'on':''}`} aria-label="Toggle loop" aria-pressed={loop} onClick={()=>setLoop(l=>!l)}><Icon name="loop"/></button></div><div className="scrubber"><label htmlFor="playhead">{formatTime(clock)} <span>/ {formatTime(song.duration)}</span></label><input id="playhead" type="range" min="0" max={song.duration} step="0.01" value={Math.min(clock,song.duration)} onChange={e=>seekTime(Number(e.target.value))} aria-label="Recording position"/></div><label className="volume">Volume<input type="range" min="0" max="1" step="0.05" value={volume} onChange={e=>setVolume(Number(e.target.value))}/></label><div className="transport-speed">{Math.round(speed*100)}%<small>pitch preserved</small></div></div>{tab === 'timing' && unlocked && <section className="calibration calibration-dock" aria-label="Fixed timing controls">
+    {!instructionsOpen && tab !== 'performance' && <footer className={tab === 'timing' && unlocked ? 'transport has-calibration' : 'transport'}><div className="transport-inner"><div className="transport-measure"><small>CURRENT MEASURE</small><div><strong>{bar}</strong><span className={currentTiming?.verified?'verified':'estimated'}>{currentTiming?.verified?'Verified':'Estimated'}</span></div></div><div className="transport-controls"><button className="icon-button" aria-label="Previous measure" onClick={()=>seekBar(bar-1)}><Icon name="prev"/></button><button className="play-button" aria-label={counting?'Cancel count-in':playing?'Pause':'Play'} disabled={!source} onClick={()=>void togglePlay()}>{counting ? <strong>{counting}</strong> : <Icon name={playing?'pause':'play'} size={26}/>}</button><button className="icon-button" aria-label="Next measure" onClick={()=>seekBar(bar+1)}><Icon name="next"/></button><button className={`icon-button transport-loop ${loop?'on':''}`} aria-label="Toggle loop" aria-pressed={loop} onClick={()=>setLoop(l=>!l)}><Icon name="loop"/></button></div><div className="scrubber"><label htmlFor="playhead">{formatTime(clock)} <span>/ {formatTime(song.duration)}</span></label><input id="playhead" type="range" min="0" max={song.duration} step="0.01" value={Math.min(clock,song.duration)} onChange={e=>seekTime(Number(e.target.value))} aria-label="Recording position"/></div><label className="volume">Volume<input type="range" min="0" max="1" step="0.05" value={volume} onChange={e=>setVolume(Number(e.target.value))}/></label><div className="transport-speed">{Math.round(speed*100)}%<small>pitch preserved</small></div></div>{tab === 'timing' && unlocked && <section className="calibration calibration-dock" aria-label="Fixed timing controls">
       <div className="calibration-measure"><label htmlFor="mark-bar">Mark measure</label><input id="mark-bar" type="number" min={1} max={song.measures} value={calibrationBar} onChange={e => selectCalibrationMeasure(Number(e.target.value))}/></div>
       <div className="calibration-mark-group"><button className="primary mark-now" aria-label="Mark current measure at playhead" disabled={!source || busy} onClick={markTime}><Icon name="check" size={20}/>Mark</button><output className="calibration-playhead" aria-label="Marking playhead">{formatTime(clock,true)}</output></div>
       <button className="calibration-save" disabled={busy} onClick={saveTimingMap}>Save timing map</button>

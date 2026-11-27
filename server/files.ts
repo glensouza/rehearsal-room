@@ -18,7 +18,7 @@ export function parseRange(range: string, size: number): { start: number; end: n
   if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= size || end < start || (!m[1] && Number(m[2]) === 0)) return;
   return { start, end };
 }
-const types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.webm': 'video/webm', '.mp4': 'video/mp4', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.pdf': 'application/pdf', '.ico': 'image/x-icon', '.mid': 'audio/midi', '.mscz': 'application/octet-stream', '.musicxml': 'application/vnd.recordare.musicxml+xml' };
+const types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.webm': 'video/webm', '.mp4': 'video/mp4', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.pdf': 'application/pdf', '.ico': 'image/x-icon', '.mid': 'audio/midi', '.mscz': 'application/octet-stream', '.musicxml': 'application/vnd.recordare.musicxml+xml' };
 export async function serveFile(req: IncomingMessage, res: ServerResponse, file: string) {
   let info;
   try { info = await stat(file); } catch { res.writeHead(404); res.end('File not found'); return; }

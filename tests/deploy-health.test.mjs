@@ -26,11 +26,11 @@ test('deployment health polling supports starting, healthy, unhealthy, stopped a
       'fi', ''
     ].join('\n'), { mode: 0o755 });
     const script = unixPath(path.resolve(import.meta.dirname, '../scripts/wait-for-container.sh'));
-    async function run(status, fail = '0') {
+    async function run(status, fail = '0', waitSeconds = 10) {
       await writeFile(stateFile, status + '\n');
       return spawnSync(bash, ['--noprofile', '--norc', '-c',
-        'PATH="$1:$PATH" "$BASH" "$2" test-container 1 0', '--', unixPath(directory), script], {
-        encoding: 'utf8', timeout: 5000, env: { ...process.env, MOCK_STATE: unixPath(stateFile), MOCK_FAIL: fail }
+        'PATH="$1:$PATH" "$BASH" "$2" test-container "$3" 0', '--', unixPath(directory), script, String(waitSeconds)], {
+        encoding: 'utf8', timeout: 15000, env: { ...process.env, MOCK_STATE: unixPath(stateFile), MOCK_FAIL: fail }
       });
     }
     let result = await run('sequence');
@@ -40,7 +40,7 @@ test('deployment health polling supports starting, healthy, unhealthy, stopped a
       result = await run(status);
       assert.notEqual(result.status, 0, status);
     }
-    result = await run('running starting');
+    result = await run('running starting', '0', 1);
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /did not become healthy/);
     assert.notEqual((await run('running healthy', '1')).status, 0, 'Inspect failures must stop deployment');
