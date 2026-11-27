@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Corona Collective</title>
+  <rect width="64" height="64" rx="13" fill="#0f2e42"/>
+  <path d="M40 13C22 6 10 18 11 34C12 51 29 58 42 47" fill="none" stroke="#4ab7a9" stroke-width="8" stroke-linecap="round"/>
+  <g fill="#4ab7a9"><circle cx="52" cy="23" r="3.5"/><circle cx="52" cy="38" r="3.5"/></g>
+</svg>

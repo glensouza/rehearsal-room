@@ -1,0 +1,2 @@
+MANIFEST TEMPLATE ONLY
+Replace the title, ID, arranger, measure count, timing map, parts, system sizes and measure rectangles with your actual arrangement. Add the real assets/parts/flute.pdf and assets/charts/flute/01.jpg referenced by this example, or change those paths to match your files. No sheet music or recording is included. The half-width rectangles here are illustrative, not automatic measure detection. See the root README song-library instructions.

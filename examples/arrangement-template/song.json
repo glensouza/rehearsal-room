@@ -1,0 +1,53 @@
+{
+  "id": "your-song-v1",
+  "title": "Your song title",
+  "arranger": "Arranger name",
+  "measures": 2,
+  "duration": 8,
+  "revision": 0,
+  "timingNotice": "Draft timing map. Verify against your recording.",
+  "timings": [
+    {
+      "bar": 1,
+      "seconds": 0,
+      "verified": false
+    },
+    {
+      "bar": 2,
+      "seconds": 4,
+      "verified": false
+    }
+  ],
+  "parts": [
+    {
+      "id": "flute",
+      "name": "Flute",
+      "family": "Woodwinds",
+      "pdf": "assets/parts/flute.pdf",
+      "systems": [
+        {
+          "id": "flute-line-1",
+          "start": 1,
+          "end": 2,
+          "width": 1200,
+          "height": 240,
+          "image": "assets/charts/flute/01.jpg",
+          "measures": [
+            {
+              "bar": 1,
+              "left": 0,
+              "width": 0.5
+            },
+            {
+              "bar": 2,
+              "left": 0.5,
+              "width": 0.5
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "sections": [],
+  "notes": []
+}

@@ -1,0 +1,36 @@
+node_modules/
+dist/
+data/
+.env
+.env.*
+!.env.example
+*.log
+coverage/
+
+# Private arrangements are transferred directly to the deployment host.
+/seed/library/*
+!/seed/library/README.md
+/seed/assets/
+/seed/song.json
+
+# Credentials, local release packages and generated reports.
+*.pem
+*.key
+*.pfx
+*.p12
+/.deploy/
+*.zip
+*.tar
+*.tar.gz
+/VERIFICATION.json
+/bar-timestamps-DRAFT.csv
+/Church-Logo-Icon.png
+
+# Python preparation tools and editor/OS files.
+__pycache__/
+*.py[cod]
+.venv/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
