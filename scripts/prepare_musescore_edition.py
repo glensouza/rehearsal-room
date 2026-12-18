@@ -359,6 +359,9 @@ def prepare(exports, destination, ident=None, excluded=('guitar', 'drums'), omit
         if visible is None or visible.get('print-object') != 'no': visible_staff_parts.extend([part_id]*staves)
         family = 'Saxophones' if 'Saxophone' in name else 'Trumpets' if 'Trumpet' in name else 'Trombones' if 'Trombone' in name else 'Rhythm section' if name in ('Guitar','Piano','Bass','Drums') else 'Woodwinds' if name in ('Flute','Clarinet','Oboe','Bassoon') else 'Other instruments'
         matches = [p for p, r in roots.items() if len(r.findall('part')) == 1 and r.findtext('part-list/score-part/part-name') == name]
+        if not matches and name.endswith(' 1'):
+            # MuseScore exports a sole player of a numbered section (e.g. Tenor Saxophone 1) as the unnumbered name.
+            matches = [p for p, r in roots.items() if len(r.findall('part')) == 1 and r.findtext('part-list/score-part/part-name') == name[:-2]]
         if not matches or part_id in omitted:
             # Only individually exported parts belong to this performance lineup.
             continue

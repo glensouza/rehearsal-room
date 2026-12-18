@@ -37,13 +37,12 @@ test('practice mixes exclude unreviewed parts by default, retain solo exports, c
 test('bundled corrected edition covers every measure, preserves rest groups and separates its MIDI timing from the original',async()=>{
   const root=path.resolve(import.meta.dirname,'..'), id=JSON.parse(await readFile(path.join(root,'seed','catalog.json'),'utf8')).defaultId,folder=path.join(root,'seed','library',id);
   const song=JSON.parse(await readFile(path.join(folder,'song.json'),'utf8')) as Song;
-  assert.equal(song.measures,91);assert.equal(song.parts.length,11);assert.equal(song.practiceAudio!.tracks.length,10);
-  assert.deepEqual(song.practiceAudio!.excludedParts,[]);assert.equal(song.parts.filter(p=>p.reviewStatus==='corrected').length,10);assert.deepEqual(song.parts.filter(p=>p.id!=='score').map(p=>p.id).sort(),['alto-saxophone-1','bass','clarinet','flute','piano','tenor-saxophone-1','trombone-1','trombone-2','trumpet-1','trumpet-2'].sort());
-  assert.equal(song.title,'Go Tell It on the Mountain');assert.equal(song.timings.every(t=>!t.verified),true);assert.equal(song.timings[12].seconds,43.423216);assert.equal(song.timings[49].seconds,106.851724);
+  assert.equal(song.measures,91);assert.equal(song.parts.length,12);assert.equal(song.practiceAudio!.tracks.length,11);
+  assert.deepEqual(song.practiceAudio!.excludedParts,[]);assert.equal(song.parts.filter(p=>p.reviewStatus==='corrected').length,11);assert.deepEqual(song.parts.filter(p=>p.id!=='score').map(p=>p.id).sort(),['alto-saxophone-1','alto-saxophone-2','bass','flute','piano','tenor-saxophone-1','trombone-1','trombone-2','trumpet-1','trumpet-2','trumpet-4'].sort());
+  assert.equal(song.title,'Go Tell It on the Mountain');assert.equal(song.timings.every(t=>!t.verified),true);assert.equal(song.timings[12].seconds,45.273213);assert.equal(song.timings[49].seconds,108.701721);
   for(const part of song.parts){const boxes=part.systems.flatMap(s=>s.measures);assert.deepEqual(boxes.map(m=>m.bar),Array.from({length:91},(_,i)=>i+1));for(const system of part.systems){assert.ok((await stat(path.join(folder,system.image))).size>100);assert.ok(system.measures.every(m=>m.left>=0 && m.width>0 && m.left+m.width<=1.001));}assert.ok((await stat(path.join(folder,part.pdf))).size>0);}
   const piano=song.parts.find(p=>p.id==='piano')!;const bar6=piano.systems.flatMap(s=>s.measures).find(m=>m.bar===6)!;assert.deepEqual(bar6.restSpan,{start:5,end:11});
   for(const track of song.practiceAudio!.tracks)assert.ok((await stat(path.join(folder,track.url))).size>1000000);
-  await assert.rejects(()=>stat(path.join(folder,'assets','audio','alto-saxophone-2.mp3')),{code:'ENOENT'});
   await assert.rejects(()=>stat(path.join(folder,'assets','original.mp3')),{code:'ENOENT'});
-  const selectedMaster=await readFile(path.join(folder,'assets','source','score.musicxml'),'utf8');assert.ok(!selectedMaster.includes('<part-name>Alto Saxophone 2</part-name>'));assert.ok(!selectedMaster.includes('<part-name>Guitar</part-name>'));assert.ok(selectedMaster.includes('<part-name>Clarinet</part-name>'));
+  const selectedMaster=await readFile(path.join(folder,'assets','source','score.musicxml'),'utf8');assert.ok(selectedMaster.includes('<part-name>Alto Saxophone 2</part-name>'));assert.ok(!selectedMaster.includes('<part-name>Guitar</part-name>'));assert.ok(!selectedMaster.includes('<part-name>Clarinet</part-name>'));
 });

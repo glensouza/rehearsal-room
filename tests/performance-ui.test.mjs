@@ -101,7 +101,7 @@ test('live stand: previous/current/next across systems, local parts, fixed contr
     dom.window.history.replaceState(null,'','/?mode=performance');localStorage.setItem('rehearsal.stand.preferred',JSON.stringify(['guitar','drums']));
     reactRoot.render(React.createElement(PerformanceRoom,{...props,key:corrected.id,song:corrected,director:false}));await settle();
     stream.emit('cue',{...state,songId:corrected.id,sessionId:'corrected-session',bar:6,revision:1});await settle();
-    assert.equal(document.querySelector('[aria-label="Stand instrument 1"]').value,'clarinet','Removed instruments are never auto-selected');
+    assert.equal(document.querySelector('[aria-label="Stand instrument 1"]').value,'alto-saxophone-1','Removed instruments are never auto-selected');
     const firstPart=document.querySelector('[aria-label="Stand instrument 1"]');firstPart.value='piano';firstPart.dispatchEvent(new dom.window.Event('change',{bubbles:true}));await settle();
     assert.equal(document.querySelector('[aria-label="Piano live chart"] [aria-current=true] .live-rest-count').textContent,'Rest 2 of 7 - m. 6');assertExactCrop(document.querySelector('[aria-label="Piano live chart"] [aria-current=true] svg'));
 
